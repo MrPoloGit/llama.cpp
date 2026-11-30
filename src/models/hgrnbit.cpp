@@ -48,7 +48,10 @@ void llama_model_hgrnbit::load_arch_tensors(llama_model_loader &) {
 
     output_norm = create_tensor(tn(LLM_TENSOR_OUTPUT_NORM, "weight"), {n_embd}, 0);
 
-    output          = create_tensor(tn(LLM_TENSOR_OUTPUT, "weight"), {hgrn_tq1_row_bytes(n_embd), n_vocab}, 0);
+    // hgrnbit already owns an "output.scale" tensor below (its ternary BitLinear dequant
+    // scale, always present, different meaning) - TENSOR_NO_SCALE stops create_tensor()'s
+    // generic FP8/NVFP4 scale grab from also claiming it and double-counting the tensor.
+    output          = create_tensor(tn(LLM_TENSOR_OUTPUT, "weight"), {hgrn_tq1_row_bytes(n_embd), n_vocab}, TENSOR_NO_SCALE);
     output_bitnorm  = create_tensor(tn(LLM_TENSOR_OUTPUT, "norm"),   {n_embd}, 0);
     output_bitscale = create_tensor(tn(LLM_TENSOR_OUTPUT, "scale"),  {1}, 0);
 
@@ -61,27 +64,30 @@ void llama_model_hgrnbit::load_arch_tensors(llama_model_loader &) {
         layer.ffn_norm    = create_tensor(tn(LLM_TENSOR_FFN_NORM,  "weight", i), {n_embd}, 0);
         layer.hgrn_g_norm = create_tensor(tn(LLM_TENSOR_HGRN_GNORM, "weight", i), {input_dim}, 0);
 
-        layer.hgrn_iproj       = create_tensor(tn(LLM_TENSOR_HGRN_IPROJ, "weight", i), {hgrn_tq1_row_bytes(n_embd), input_dim}, 0);
+        // each BitLinear "weight" tensor below already gets its own explicit "scale" tensor
+        // (the ternary dequant scale, always present) - TENSOR_NO_SCALE stops create_tensor()'s
+        // generic FP8/NVFP4 scale grab from also claiming it and double-counting the tensor.
+        layer.hgrn_iproj       = create_tensor(tn(LLM_TENSOR_HGRN_IPROJ, "weight", i), {hgrn_tq1_row_bytes(n_embd), input_dim}, TENSOR_NO_SCALE);
         layer.hgrn_iproj_norm  = create_tensor(tn(LLM_TENSOR_HGRN_IPROJ, "norm",   i), {n_embd}, 0);
         layer.hgrn_iproj_scale = create_tensor(tn(LLM_TENSOR_HGRN_IPROJ, "scale",  i), {1}, 0);
 
-        layer.hgrn_fproj       = create_tensor(tn(LLM_TENSOR_HGRN_FPROJ, "weight", i), {hgrn_tq1_row_bytes(n_embd), input_dim}, 0);
+        layer.hgrn_fproj       = create_tensor(tn(LLM_TENSOR_HGRN_FPROJ, "weight", i), {hgrn_tq1_row_bytes(n_embd), input_dim}, TENSOR_NO_SCALE);
         layer.hgrn_fproj_norm  = create_tensor(tn(LLM_TENSOR_HGRN_FPROJ, "norm",   i), {n_embd}, 0);
         layer.hgrn_fproj_scale = create_tensor(tn(LLM_TENSOR_HGRN_FPROJ, "scale",  i), {1}, 0);
 
-        layer.hgrn_gproj       = create_tensor(tn(LLM_TENSOR_HGRN_GPROJ, "weight", i), {hgrn_tq1_row_bytes(n_embd), input_dim}, 0);
+        layer.hgrn_gproj       = create_tensor(tn(LLM_TENSOR_HGRN_GPROJ, "weight", i), {hgrn_tq1_row_bytes(n_embd), input_dim}, TENSOR_NO_SCALE);
         layer.hgrn_gproj_norm  = create_tensor(tn(LLM_TENSOR_HGRN_GPROJ, "norm",   i), {n_embd}, 0);
         layer.hgrn_gproj_scale = create_tensor(tn(LLM_TENSOR_HGRN_GPROJ, "scale",  i), {1}, 0);
 
-        layer.hgrn_oproj       = create_tensor(tn(LLM_TENSOR_HGRN_OPROJ, "weight", i), {hgrn_tq1_row_bytes(input_dim), n_embd}, 0);
+        layer.hgrn_oproj       = create_tensor(tn(LLM_TENSOR_HGRN_OPROJ, "weight", i), {hgrn_tq1_row_bytes(input_dim), n_embd}, TENSOR_NO_SCALE);
         layer.hgrn_oproj_norm  = create_tensor(tn(LLM_TENSOR_HGRN_OPROJ, "norm",   i), {input_dim}, 0);
         layer.hgrn_oproj_scale = create_tensor(tn(LLM_TENSOR_HGRN_OPROJ, "scale",  i), {1}, 0);
 
-        layer.hgrn_gateproj       = create_tensor(tn(LLM_TENSOR_HGRN_GATEPROJ, "weight", i), {hgrn_tq1_row_bytes(n_embd), 2 * n_ff}, 0);
+        layer.hgrn_gateproj       = create_tensor(tn(LLM_TENSOR_HGRN_GATEPROJ, "weight", i), {hgrn_tq1_row_bytes(n_embd), 2 * n_ff}, TENSOR_NO_SCALE);
         layer.hgrn_gateproj_norm  = create_tensor(tn(LLM_TENSOR_HGRN_GATEPROJ, "norm",   i), {n_embd}, 0);
         layer.hgrn_gateproj_scale = create_tensor(tn(LLM_TENSOR_HGRN_GATEPROJ, "scale",  i), {1}, 0);
 
-        layer.hgrn_downproj       = create_tensor(tn(LLM_TENSOR_HGRN_DOWNPROJ, "weight", i), {hgrn_tq1_row_bytes(n_ff), n_embd}, 0);
+        layer.hgrn_downproj       = create_tensor(tn(LLM_TENSOR_HGRN_DOWNPROJ, "weight", i), {hgrn_tq1_row_bytes(n_ff), n_embd}, TENSOR_NO_SCALE);
         layer.hgrn_downproj_norm  = create_tensor(tn(LLM_TENSOR_HGRN_DOWNPROJ, "norm",   i), {n_ff}, 0);
         layer.hgrn_downproj_scale = create_tensor(tn(LLM_TENSOR_HGRN_DOWNPROJ, "scale",  i), {1}, 0);
     }
