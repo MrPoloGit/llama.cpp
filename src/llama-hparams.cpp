@@ -238,6 +238,11 @@ uint32_t llama_hparams::n_embd_r() const {
         return 0;
     }
 
+    if (ssm_householder_count) {
+        const uint32_t q = ssm_n_group * ssm_d_state;
+        return (ssm_d_conv - 1) * (q + ssm_householder_count * (q + ssm_d_inner));
+    }
+
     // TODO: maybe support other convolution strides than 1
     // NOTE: since the first column of the conv_state is shifted out each time, it's not actually needed
     // Corresponds to Mamba's conv_states size
@@ -276,6 +281,10 @@ uint32_t llama_hparams::n_embd_s() const {
     if (hgrnbit_head_dim != 0) {
         // HGRN-Bit's recurrent state is one plain vector per head: h_t = f_t*h_{t-1} + i_t
         return n_head() * hgrnbit_head_dim;
+    }
+
+    if (ssm_householder_count) {
+        return ssm_d_state * ssm_d_state * ssm_n_group;
     }
 
     // corresponds to Mamba's ssm_states size
